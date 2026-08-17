@@ -1,0 +1,20 @@
+{
+    "name": "@repo/kafka",
+    "version": "1.0.0",
+    "description": "",
+    "main": "src/index.ts",
+    "type": "module",
+    "scripts": {
+        "test": "echo \"Error: no test specified\" && exit 1"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "packageManager": "pnpm@10.17.1",
+    "dependencies": {
+        "kafkajs": "^2.2.4"
+    },
+    "devDependencies": {
+        "typescript": "^5.9.3"
+    }
+}
