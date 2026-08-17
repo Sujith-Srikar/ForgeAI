@@ -1,0 +1,264 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id
+  name          String
+  email         String
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  repositories  Repository[]
+  installations Installation[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+
+model Installation {
+  id             String       @id @default(cuid())
+  installationId String       @unique
+  accountLogin   String
+  accountType    String
+  suspended      Boolean      @default(false)
+
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repositories   Repository[]
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([userId])
+  @@map("installation")
+}
+
+model Repository {
+  id             String       @id @default(cuid())
+  githubId       String       @unique
+  name           String
+  owner          String
+  fullName       String
+  url            String
+  defaultBranch  String       @default("main")
+  isPrivate      Boolean      @default(false)
+
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  installationId String
+  installation   Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+
+  reviews        Review[]
+  branches       RepositoryBranch[]
+  indexingJobs   RepoIndexingJob[]
+  files          IndexedFile[]
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([installationId])
+  @@map("repository")
+}
+
+model RepositoryBranch {
+  id              String   @id @default(cuid())
+  repositoryId    String
+  name            String
+  latestCommitSha String
+  isDefault       Boolean  @default(false)
+
+  lastIndexedAt   DateTime?
+  indexingStatus  String?
+
+  repository      Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  indexingJobs    RepoIndexingJob[]
+  files           IndexedFile[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([repositoryId, name])
+  @@index([repositoryId])
+}
+
+model RepoIndexingJob {
+  id             String   @id @default(cuid())
+  repositoryId   String
+  branchId       String
+
+  commitSha      String
+  baseCommitSha  String?
+  headCommitSha  String?
+
+  status         String   @default("pending")
+
+  retryCount     Int      @default(0)
+  maxRetries     Int      @default(3)
+
+  errorMessage   String?
+  lastAttemptAt  DateTime?
+  nextRetryAt    DateTime?
+
+  repository     Repository       @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  branch         RepositoryBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  events         IndexingEvent[]
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([repositoryId])
+  @@index([branchId])
+  @@index([status, nextRetryAt])
+}
+
+model IndexedFile {
+  id            String   @id @default(cuid())
+  repositoryId  String
+  branchId      String
+
+  path          String
+  hash          String
+  size          Int?
+  language      String?
+
+  status        String   @default("indexed")
+  lastIndexedAt DateTime
+
+  repository    Repository       @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  branch        RepositoryBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  chunks        FileChunk[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([repositoryId, branchId, path])
+  @@index([repositoryId, branchId])
+}
+
+model FileChunk {
+  id        String   @id @default(cuid())
+  fileId    String
+
+  content   String
+  embedding Bytes
+
+  startLine Int
+  endLine   Int
+
+  file      IndexedFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([fileId])
+}
+
+model IndexingEvent {
+  id        String   @id @default(cuid())
+  jobId     String
+
+  type      String
+  status    String
+  message   String
+  details   String?
+
+  job       RepoIndexingJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([jobId])
+}
+
+model Review {
+  id                    String @id @default(cuid())
+  repositoryId          String
+  prNumber              Int
+  prTitle               String
+  prUrl                 String
+  review                String
+  issues                String[]
+  status                String @default("pending")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  events                ReviewEvent[]
+
+  @@unique([repositoryId, prNumber])
+  @@index([repositoryId])
+  @@map("review")
+}
+
+model ReviewEvent {
+  id        String   @id @default(cuid())
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  type      String
+  queueName String?
+  stage     String?
+  status    String
+  message   String
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([reviewId])
+  @@map("review_event")
+}
